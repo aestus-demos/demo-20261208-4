@@ -26,6 +26,11 @@ describe("mentionsUrgency", () => {
     expect(mentionsUrgency("since this morning there is an outage in EU")).toBe(true);
   });
 
+  it("matches regardless of capitalisation", () => {
+    expect(mentionsUrgency("Outage: Cannot log in")).toBe(true);
+    expect(mentionsUrgency("URGENT: DATA LOSS")).toBe(true);
+  });
+
   it("ignores calm text", () => {
     expect(mentionsUrgency("Feature request: dark mode")).toBe(false);
   });

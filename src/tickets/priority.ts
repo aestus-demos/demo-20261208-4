@@ -3,7 +3,8 @@ import type { Customer, Priority } from "./types.js";
 const URGENT_PHRASES = ["urgent", "outage", "cannot log in", "data loss"];
 
 export function mentionsUrgency(text: string): boolean {
-  return URGENT_PHRASES.some((phrase) => text.includes(phrase));
+  const lowered = text.toLowerCase();
+  return URGENT_PHRASES.some((phrase) => lowered.includes(phrase));
 }
 
 /**
