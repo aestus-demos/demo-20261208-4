@@ -1,3 +1,4 @@
+import { EXPORT_ROW_LIMIT, sortForExport, ticketsToCsv } from "../tickets/csv.js";
 import { paginate } from "../tickets/pagination.js";
 import { searchTickets } from "../tickets/search.js";
 import type { TicketStore } from "../tickets/store.js";
@@ -6,6 +7,8 @@ import type { Customer, NewTicket, Status } from "../tickets/types.js";
 export interface ApiResponse {
   status: number;
   body: unknown;
+  /** Set for non-JSON responses; a string body is sent as-is. */
+  headers?: Record<string, string>;
 }
 
 const STATUSES: readonly Status[] = ["open", "pending", "solved"];
@@ -31,7 +34,7 @@ function toPositiveInt(value: string | null, fallback: number): number | undefin
  * The Northwind Desk HTTP API, as a plain function so it can be tested
  * without a server. `target` is the path with its query string.
  */
-export function createApi(store: TicketStore) {
+export function createApi(store: TicketStore, now: () => Date = () => new Date()) {
   return function handle(method: string, target: string, body?: unknown): ApiResponse {
     const url = new URL(target, "http://northwind.local");
     const parts = url.pathname.split("/").filter(Boolean);
@@ -56,6 +59,32 @@ export function createApi(store: TicketStore) {
         tag: url.searchParams.get("tag") ?? undefined,
       });
       return { status: 200, body: paginate(matches, page, pageSize) };
+    }
+
+    if (parts.length === 2 && parts[1] === "export.csv" && method === "GET") {
+      const status = url.searchParams.get("status");
+      if (status !== null && !STATUSES.includes(status as Status)) {
+        return { status: 400, body: { error: "unknown status" } };
+      }
+      // `q` is deliberately not passed: the export contract ignores it.
+      const matches = searchTickets(store.list(), {
+        status: (status as Status | null) ?? undefined,
+        tag: url.searchParams.get("tag") ?? undefined,
+      });
+      if (matches.length > EXPORT_ROW_LIMIT) {
+        return {
+          status: 422,
+          body: { error: "too many rows; narrow the filters", limit: EXPORT_ROW_LIMIT, matched: matches.length },
+        };
+      }
+      return {
+        status: 200,
+        body: ticketsToCsv(sortForExport(matches)),
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": `attachment; filename="tickets-${now().toISOString().slice(0, 10)}.csv"`,
+        },
+      };
     }
 
     if (parts.length === 1 && method === "POST") {
